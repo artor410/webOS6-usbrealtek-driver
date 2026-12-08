@@ -15,18 +15,18 @@
       "manifestUrl": "https://github.com/artor410/webOS6-usbrealtek-driver/releases/latest/download/io.github.artor410.lgusbethernet.manifest.json",
       "manifest": {
         "id": "io.github.artor410.lgusbethernet",
-        "version": "0.7.1",
+        "version": "0.7.2",
         "type": "web",
         "title": "USB Ethernet (RTL8153)",
         "appDescription": "r8152 USB Ethernet driver for LG webOS 6 TVs (lm21u / OLED A1)",
         "iconUri": "https://raw.githubusercontent.com/artor410/webOS6-usbrealtek-driver/main/app/largeIcon.png",
         "sourceUrl": "https://github.com/artor410/webOS6-usbrealtek-driver",
         "rootRequired": true,
-        "ipkUrl": "https://github.com/artor410/webOS6-usbrealtek-driver/releases/download/v0.7.1/io.github.artor410.lgusbethernet_0.7.1_all.ipk",
+        "ipkUrl": "https://github.com/artor410/webOS6-usbrealtek-driver/releases/download/v0.7.2/io.github.artor410.lgusbethernet_0.7.2_all.ipk",
         "ipkHash": {
-          "sha256": "47896d0f50e2cddceed86c3ce9adc1213d3d495a5530cde822a0f5f38c6acea0"
+          "sha256": "4fe81073a54445dc046abaf79d2b91ab2c7651fec6a93209a182b1c041c951b0"
         },
-        "ipkSize": 261816
+        "ipkSize": 261898
       },
       "pool": "main",
       "requirements": {

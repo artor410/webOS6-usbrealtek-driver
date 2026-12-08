@@ -218,3 +218,25 @@ adapter" (switch), "adapter FIFO full" (`rx_missed`) and "after the adapter" (US
 ## v0.7.1 (2026-11-06): rmem_max fix
 - v0.7.0 never raised `net.core.rmem_max`: BusyBox's `read` returns only the first byte of a `/proc/sys` file
   (the sysctl handler gives EOF on the next byte-sized read), so the value read as "5". `usbeth.sh` uses `cat` now.
+
+## v0.7.2 (2026-12-08): boot guard ignores normal power-offs
+- Reported: after switching the TV off and on, the driver was not loaded and the app said startup loading was
+  turned off. The kernel was unchanged and every boot in the log loaded the driver and got an address in ~35 s.
+  The guard had tripped twice (2026-12-06 and 2026-12-08), each after 2 boots in a row that ended within 30 s of
+  the driver loading.
+- The TV's power history (`luna://com.webos.service.micomservice/listPowerOnOffHistory`, newest first) showed
+  `ON_BY_LAST_WARM`, `OFF_BY_EDID_WRITE` twice in a row: the TV restarts by itself right after power-on to
+  rewrite the HDMI EDID. Quick Start+ is off, so every power-on is a full boot and the driver loads at ~30 s.
+- The guard now asks that history at boot: if the previous boot ended with a power-off the TV recorded as normal
+  (`OFF_BY_REMOTE_KEY`, `OFF_BY_LOCAL_KEY`, `OFF_BY_EDID_WRITE`, `OFF_BY_PNWASHDONE`), it is not a strike. A
+  freeze leaves no power-off record (the plug is pulled), and an unknown reason or no answer still counts.
+- `luna-send` sometimes exits before the answer arrives and prints nothing (micomservice logs "Broken pipe"); a
+  run of 10 plain calls got 0 answers, minutes later 20 of 20. The history is asked up to 3 times (2 s wait
+  each), inside `script` (a pseudo-terminal); 10 of 10 on the TV, ~30 ms each. With no answer the hook waits
+  ~8 s, only on a boot after one that ended early. Entry 1 must be a power-on (`ON_*`), or entry 2 may be an
+  older power-off and the boot counts.
+- Not verifiable without freezing the TV: whether the micom records `OFF_BY_REMOTE_KEY` when the power key is
+  pressed on a frozen TV. If it does, such a freeze is not counted; the guard still catches crash loops that
+  reboot by themselves and freezes ended by pulling the plug.
+- Tests: `sh tests/boot-guard.sh` runs `usbeth.sh boot` on a PC against a temporary root, with stub `luna-send`,
+  `nohup`, `script` and `sleep` (`USBETH_TEST_ROOT` / `USBETH_TEST_PATH`).

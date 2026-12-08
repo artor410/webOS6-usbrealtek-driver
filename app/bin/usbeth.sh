@@ -20,12 +20,14 @@
 # Internal names (state directory, init.d hook) keep the project's original name
 # "lg-a1-usb-ethernet" so existing installs keep their settings across updates.
 
-PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# USBETH_TEST_ROOT / USBETH_TEST_PATH are only set by tests/ (fake root and stub commands).
+PATH=${USBETH_TEST_PATH:+$USBETH_TEST_PATH:}/usr/sbin:/usr/bin:/sbin:/bin
+ROOT=${USBETH_TEST_ROOT:-}
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 SELF="$DIR/bin/usbeth.sh"
 KO="$DIR/modules/r8152.ko"
 MOD=r8152
-STATE=/var/lib/lg-a1-usb-ethernet
+STATE=$ROOT/var/lib/lg-a1-usb-ethernet
 LOG="$STATE/log.txt"
 GUARD="$STATE/boot-pending"
 PRIMARY="$STATE/primary"
@@ -35,8 +37,8 @@ SPEED="$STATE/last_speed"
 NOSWAP=/tmp/lg-a1-usb-ethernet.noswap
 WATCH_PID=/tmp/lg-a1-usb-ethernet.watch.pid
 # "05-" so run-parts starts this hook before other homebrew hooks; "60-" was used up to v0.6.1.
-INITD=/var/lib/webosbrew/init.d/05-lg-a1-usb-ethernet
-OLD_INITD=/var/lib/webosbrew/init.d/60-lg-a1-usb-ethernet
+INITD=$ROOT/var/lib/webosbrew/init.d/05-lg-a1-usb-ethernet
+OLD_INITD=$ROOT/var/lib/webosbrew/init.d/60-lg-a1-usb-ethernet
 NET=/sys/class/net
 PARK_NAME=eth2
 
@@ -561,13 +563,52 @@ cmd_autostart_off() {
 # restarted early. One such boot is not enough to tell them apart, so startup loading
 # is only turned off after GUARD_STRIKES of them in a row. (Up to v0.6.1 a single one
 # turned it off, with a 120 s window, so switching the TV off within 2 minutes of
-# switching it on left it without a network on the next boot.)
+# switching it on left it without a network on the next boot.) Since v0.7.2 a boot that
+# the TV recorded as a normal power-off (orderly_off) is not counted: the TV restarts
+# by itself right after power-on to rewrite the HDMI EDID, and two of those in a row
+# had turned startup loading off.
 GUARD_SECS=30
 GUARD_STRIKES=2
 STRIKES="$STATE/boot-strikes"
+
+# How the previous boot ended, from the TV's power history (newest first: entry 1 is
+# this boot's power-on, entry 2 the power-off before it). Prints nothing and fails if
+# unknown, including when entry 1 is not a power-on: then entry 2 is not this boot's.
+# luna-send sometimes exits before the answer arrives and prints nothing, so it is
+# asked up to 3 times, inside a pseudo-terminal (script), which made it reliable on the
+# TV. The answer takes ~30 ms; the worst case (no answer) adds ~8 s to this boot only.
+previous_off_reason() {
+    _q="luna-send -n 1 -w 2000 luna://com.webos.service.micomservice/listPowerOnOffHistory '{\"startIndex\":0,\"maxCount\":2}'"
+    for _try in 1 2 3; do
+        _h=$(script -qc "$_q" /dev/null < /dev/null 2>/dev/null |
+            sed -n 's/.*"reasonArray": *\[\([^]]*\)\].*/\1/p' | tr -d '" \r')
+        if [ -n "$_h" ]; then
+            case "$_h" in ON_*,*) echo "$_h" | cut -s -d, -f2; return 0 ;; esac
+            return 1
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+# Power-offs the TV recorded as normal: the remote or the TV's button, a restart to
+# rewrite the HDMI EDID, the end of an OLED panel refresh. A boot that ended this way
+# was not frozen by the driver. A freeze leaves no such record (the plug gets pulled).
+# Such a boot also ends the run of strikes, since they only count "in a row".
+orderly_off() {
+    case "$1" in
+        OFF_BY_REMOTE_KEY|OFF_BY_LOCAL_KEY|OFF_BY_EDID_WRITE|OFF_BY_PNWASHDONE) return 0 ;;
+    esac
+    return 1
+}
+
 cmd_boot() {
     mkdir -p "$STATE"
     log "boot hook started"
+    if [ -e "$GUARD" ] && _why=$(previous_off_reason) && orderly_off "$_why"; then
+        rm -f "$GUARD" "$STRIKES"
+        log "previous boot ended early, but normally ($_why): not counted"
+    fi
     if [ -e "$GUARD" ]; then
         _s=$(( $(cat "$STRIKES" 2>/dev/null || echo 0) + 1 ))
         if [ "$_s" -ge "$GUARD_STRIKES" ]; then
